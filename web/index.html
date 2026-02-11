@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tamagotchi MCP</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  :root {
+    --bg: #1a1a2e;
+    --panel: #16213e;
+    --border: #0f3460;
+    --accent: #e94560;
+    --text: #eee;
+    --text-dim: #888;
+    --bar-bg: #0a0a1a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Press Start 2P', monospace;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  .container {
+    width: 420px;
+    border: 4px solid var(--border);
+    border-radius: 20px;
+    background: var(--panel);
+    padding: 24px;
+    position: relative;
+    box-shadow: 0 0 40px rgba(233,69,96,0.15), inset 0 0 60px rgba(0,0,0,0.3);
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  .header h1 {
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+
+  .pet-name {
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  .species-badge {
+    display: inline-block;
+    font-size: 7px;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-top: 4px;
+  }
+
+  /* ── Sprite Area ─────────────────────────────────────────── */
+  .sprite-area {
+    position: relative;
+    width: 100%;
+    height: 200px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 16px;
+    background: radial-gradient(ellipse at center bottom, rgba(233,69,96,0.05) 0%, transparent 70%);
+  }
+
+  #pet-canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  .sprite-wrapper {
+    position: relative;
+    display: inline-block;
+  }
+
+  /* Mood animations */
+  .mood-happy .sprite-wrapper { animation: bounce 0.6s ease-in-out infinite; }
+  .mood-neutral .sprite-wrapper { animation: tilt 2s ease-in-out infinite; }
+  .mood-sad .sprite-wrapper { animation: shake 1.5s ease-in-out infinite; }
+  .mood-critical .sprite-wrapper { animation: shake 0.3s linear infinite; }
+
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+  @keyframes tilt {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(3deg); }
+    75% { transform: rotate(-3deg); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  /* ── Floating effects ────────────────────────────────────── */
+  .fx-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .fx-particle {
+    position: absolute;
+    font-size: 20px;
+    animation: floatUp 1.5s ease-out forwards;
+    opacity: 0;
+  }
+
+  @keyframes floatUp {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-80px) scale(0.5); }
+  }
+
+  @keyframes zigzag {
+    0% { opacity: 1; transform: translate(0, 0); }
+    25% { transform: translate(15px, -20px); }
+    50% { transform: translate(-15px, -40px); }
+    75% { transform: translate(10px, -60px); }
+    100% { opacity: 0; transform: translate(-10px, -80px); }
+  }
+
+  .fx-zigzag {
+    animation: zigzag 1.2s ease-out forwards !important;
+  }
+
+  @keyframes paw {
+    0% { opacity: 1; transform: translateX(0) translateY(0) rotate(0deg); }
+    100% { opacity: 0; transform: translateX(60px) translateY(-20px) rotate(15deg); }
+  }
+
+  .fx-paw {
+    animation: paw 1.8s ease-out forwards !important;
+  }
+
+  @keyframes sparkle {
+    0% { opacity: 1; transform: scale(0.5) rotate(0deg); }
+    50% { opacity: 1; transform: scale(1.3) rotate(180deg); }
+    100% { opacity: 0; transform: scale(0) rotate(360deg); }
+  }
+
+  .fx-sparkle {
+    animation: sparkle 1s ease-out forwards !important;
+  }
+
+  @keyframes deathFx {
+    0% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.5); }
+    100% { opacity: 0; transform: scale(2); }
+  }
+
+  .fx-death {
+    animation: deathFx 2s ease-out forwards !important;
+    font-size: 32px !important;
+  }
+
+  @keyframes reviveFx {
+    0% { opacity: 0; transform: scale(0) rotate(-180deg); }
+    60% { opacity: 1; transform: scale(1.4) rotate(30deg); }
+    100% { opacity: 0; transform: scale(1) rotate(0deg); }
+  }
+
+  .fx-revive {
+    animation: reviveFx 1.5s ease-out forwards !important;
+    font-size: 32px !important;
+  }
+
+  /* ── Stats ───────────────────────────────────────────────── */
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .stat {
+    background: var(--bar-bg);
+    border-radius: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+  }
+
+  .stat-label {
+    font-size: 7px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .stat-bar {
+    height: 8px;
+    background: #111;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .stat-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.8s ease, background-color 0.8s ease;
+  }
+
+  /* ── Footer info ─────────────────────────────────────────── */
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .mood-badge {
+    font-size: 8px;
+    padding: 4px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+
+  .mood-badge.happy { background: #1b5e20; color: #a5d6a7; }
+  .mood-badge.neutral { background: #e65100; color: #ffcc80; }
+  .mood-badge.sad { background: #4a148c; color: #ce93d8; }
+  .mood-badge.critical { background: #b71c1c; color: #ef9a9a; }
+
+  .age-label {
+    font-size: 7px;
+    color: var(--text-dim);
+  }
+
+  .dead-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    z-index: 10;
+  }
+
+  .dead-overlay span:first-child {
+    font-size: 40px;
+  }
+
+  .dead-overlay span:last-child {
+    font-size: 9px;
+    color: var(--accent);
+  }
+
+  /* ── Action log ──────────────────────────────────────────── */
+  .log {
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+
+  .log-title {
+    font-size: 7px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+
+  .log-entry {
+    font-size: 7px;
+    color: var(--text-dim);
+    padding: 2px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+  }
+
+  .log-entry .action { color: var(--accent); }
+
+  /* ── Read-only banner ────────────────────────────────────── */
+  .readonly-banner {
+    text-align: center;
+    font-size: 6px;
+    color: var(--text-dim);
+    margin-top: 12px;
+    opacity: 0.5;
+  }
+</style>
+</head>
+<body>
+
+<div class="container" id="app">
+  <div class="header">
+    <h1>TAMAGOTCHI MCP</h1>
+    <div class="pet-name" id="pet-name">Loading...</div>
+    <div class="species-badge" id="species-badge">---</div>
+  </div>
+
+  <div class="sprite-area" id="sprite-area">
+    <div class="fx-layer" id="fx-layer"></div>
+    <div class="sprite-wrapper">
+      <canvas id="pet-canvas" width="128" height="128"></canvas>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-label"><span>HUNGER</span><span id="hunger-val">--</span></div>
+      <div class="stat-bar"><div class="stat-fill" id="hunger-bar"></div></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label"><span>HAPPINESS</span><span id="happiness-val">--</span></div>
+      <div class="stat-bar"><div class="stat-fill" id="happiness-bar"></div></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label"><span>ENERGY</span><span id="energy-val">--</span></div>
+      <div class="stat-bar"><div class="stat-fill" id="energy-bar"></div></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label"><span>HEALTH</span><span id="health-val">--</span></div>
+      <div class="stat-bar"><div class="stat-fill" id="health-bar"></div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="mood-badge" id="mood-badge">---</div>
+    <div class="age-label" id="age-label">Age: --</div>
+  </div>
+
+  <div class="log">
+    <div class="log-title">RECENT ACTIONS</div>
+    <div id="log-entries">No actions yet.</div>
+  </div>
+
+  <div class="readonly-banner">READ-ONLY VIEW -- CONTROL VIA MCP TOOLS</div>
+</div>
+
+<script>
+// ── Pixel Art Sprites ──────────────────────────────────────────────────────
+
+const PALETTES = {
+  cat:    { body: '#f4a261', dark: '#e76f51', eye: '#264653', nose: '#e76f51', accent: '#2a9d8f' },
+  dog:    { body: '#a0522d', dark: '#8b4513', eye: '#1a1a2e', nose: '#1a1a2e', accent: '#deb887' },
+  rabbit: { body: '#f5f5f5', dark: '#ddd', eye: '#e94560', nose: '#ffb6c1', accent: '#ffe4e1' },
+  dragon: { body: '#2d6a4f', dark: '#1b4332', eye: '#ffba08', nose: '#e94560', accent: '#52b788' },
+  alien:  { body: '#7209b7', dark: '#560bad', eye: '#06d6a0', nose: '#06d6a0', accent: '#f72585' },
+};
+
+// 16x16 sprite maps (0=empty, 1=body, 2=dark, 3=eye, 4=nose, 5=accent)
+const SPRITES = {
+  cat: [
+    [0,0,0,0,0,2,0,0,0,0,2,0,0,0,0,0],
+    [0,0,0,0,2,1,2,0,0,2,1,2,0,0,0,0],
+    [0,0,0,2,1,1,1,2,2,1,1,1,2,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,2,1,1,3,1,1,1,1,3,1,1,2,0,0],
+    [0,0,2,1,1,3,1,1,1,1,3,1,1,2,0,0],
+    [0,0,2,1,1,1,1,4,4,1,1,1,1,2,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,0,2,1,1,1,1,1,1,2,0,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,0,0,2,2,1,1,2,2,1,1,2,2,0,0,0],
+    [0,0,0,0,2,2,2,0,0,2,2,2,0,0,0,0],
+    [0,5,0,0,0,0,0,0,0,0,0,0,0,0,5,0],
+  ],
+  dog: [
+    [0,0,0,2,2,0,0,0,0,0,0,2,2,0,0,0],
+    [0,0,2,5,1,2,0,0,0,0,2,1,5,2,0,0],
+    [0,0,2,1,1,1,2,2,2,2,1,1,1,2,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,2,1,1,3,1,1,1,1,3,1,1,2,0,0],
+    [0,0,2,1,1,3,1,1,1,1,3,1,1,2,0,0],
+    [0,0,2,1,1,1,1,4,4,1,1,1,1,2,0,0],
+    [0,0,0,2,1,1,5,5,5,5,1,1,2,0,0,0],
+    [0,0,0,0,2,1,1,1,1,1,1,2,0,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,0,0,2,2,1,1,2,2,1,1,2,2,0,0,0],
+    [0,0,0,0,2,2,2,0,0,2,2,2,0,0,0,0],
+    [0,0,0,0,0,0,0,0,2,5,5,2,0,0,0,0],
+  ],
+  rabbit: [
+    [0,0,0,0,0,2,0,0,0,0,2,0,0,0,0,0],
+    [0,0,0,0,2,4,2,0,0,2,4,2,0,0,0,0],
+    [0,0,0,0,2,4,2,0,0,2,4,2,0,0,0,0],
+    [0,0,0,0,2,1,2,0,0,2,1,2,0,0,0,0],
+    [0,0,0,0,2,1,1,2,2,1,1,2,0,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,2,1,1,3,1,1,1,1,3,1,1,2,0,0],
+    [0,0,2,1,1,3,1,1,1,1,3,1,1,2,0,0],
+    [0,0,2,1,1,1,1,4,4,1,1,1,1,2,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,0,2,1,1,1,1,1,1,2,0,0,0,0],
+    [0,0,0,2,2,1,1,2,2,1,1,2,2,0,0,0],
+    [0,0,0,0,2,2,2,0,0,2,2,2,0,0,0,0],
+    [0,0,0,0,0,0,0,0,5,0,0,0,0,0,0,0],
+  ],
+  dragon: [
+    [0,0,5,5,0,0,0,0,0,0,0,0,5,5,0,0],
+    [0,0,0,2,5,0,0,0,0,0,0,5,2,0,0,0],
+    [0,0,0,2,1,2,2,2,2,2,2,1,2,0,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,2,1,1,3,3,1,1,1,1,3,3,1,1,2,0],
+    [0,2,1,1,3,3,1,1,1,1,3,3,1,1,2,0],
+    [0,2,1,1,1,1,1,1,1,1,1,1,1,1,2,0],
+    [0,0,2,1,1,1,4,1,1,4,1,1,1,2,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [5,0,2,1,1,1,1,1,1,1,1,1,1,2,0,5],
+    [0,5,2,1,1,1,1,1,1,1,1,1,1,2,5,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,0,0,2,2,1,1,2,2,1,1,2,2,0,0,0],
+    [0,0,0,0,2,2,2,0,0,2,2,2,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  ],
+  alien: [
+    [0,0,0,0,2,2,2,2,2,2,2,2,0,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+    [0,2,1,1,1,1,1,1,1,1,1,1,1,1,2,0],
+    [0,2,1,3,3,3,1,1,1,1,3,3,3,1,2,0],
+    [0,2,1,3,3,3,1,1,1,1,3,3,3,1,2,0],
+    [0,2,1,3,3,3,1,1,1,1,3,3,3,1,2,0],
+    [0,0,2,1,1,1,1,4,4,1,1,1,1,2,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,0,0,2,1,1,1,1,1,1,2,0,0,0,0],
+    [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+    [0,0,5,2,1,1,1,1,1,1,1,1,2,5,0,0],
+    [0,5,0,0,2,1,1,1,1,1,1,2,0,0,5,0],
+    [0,0,0,0,2,2,1,1,1,1,2,2,0,0,0,0],
+    [0,0,0,0,0,2,2,2,2,2,2,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  ],
+};
+
+const DEAD_SPRITE = [
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  [0,0,0,0,2,2,2,2,2,2,2,2,0,0,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+  [0,0,2,1,2,1,2,1,1,2,1,2,1,2,0,0],
+  [0,0,2,1,1,2,1,1,1,1,2,1,1,2,0,0],
+  [0,0,2,1,2,1,2,1,1,2,1,2,1,2,0,0],
+  [0,0,2,1,1,1,1,1,1,1,1,1,1,2,0,0],
+  [0,0,2,1,1,1,2,2,2,2,1,1,1,2,0,0],
+  [0,0,2,1,1,2,1,1,1,1,2,1,1,2,0,0],
+  [0,0,0,2,1,1,1,1,1,1,1,1,2,0,0,0],
+  [0,0,0,0,2,2,2,2,2,2,2,2,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+];
+
+function drawSprite(canvas, species, isAlive) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+
+  const sprite = isAlive ? (SPRITES[species] || SPRITES.cat) : DEAD_SPRITE;
+  const palette = isAlive ? (PALETTES[species] || PALETTES.cat) : { body: '#666', dark: '#444', eye: '#222', nose: '#555', accent: '#888' };
+  const colorMap = { 1: palette.body, 2: palette.dark, 3: palette.eye, 4: palette.nose, 5: palette.accent };
+  const px = 128 / 16;
+
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const v = sprite[y][x];
+      if (v === 0) continue;
+      ctx.fillStyle = colorMap[v] || '#fff';
+      ctx.fillRect(x * px, y * px, px, px);
+    }
+  }
+}
+
+// ── Animation Effects ──────────────────────────────────────────────────────
+
+const FOOD_EMOJI = { fish: '🐟', meat: '🥩', salad: '🥗', candy: '🍬', premium_food: '⭐' };
+const PLAY_EMOJI = { ball: '⚽', laser: '🔴', puzzle: '🧩', walk: '🐾' };
+
+function spawnParticles(layer, emoji, count, cssClass) {
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span');
+    el.className = 'fx-particle' + (cssClass ? ' ' + cssClass : '');
+    el.textContent = emoji;
+    el.style.left = (30 + Math.random() * 40) + '%';
+    el.style.top = (40 + Math.random() * 20) + '%';
+    el.style.animationDelay = (i * 0.15) + 's';
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 2500);
+  }
+}
+
+function playAnimationEffect(type, detail) {
+  const layer = document.getElementById('fx-layer');
+  if (!layer) return;
+
+  switch (type) {
+    case 'feed':
+      spawnParticles(layer, FOOD_EMOJI[detail] || '🍖', 5, '');
+      break;
+    case 'play':
+      if (detail === 'laser') {
+        spawnParticles(layer, '🔴', 4, 'fx-zigzag');
+      } else if (detail === 'walk') {
+        spawnParticles(layer, '🐾', 6, 'fx-paw');
+      } else {
+        spawnParticles(layer, PLAY_EMOJI[detail] || '🎮', 4, '');
+      }
+      break;
+    case 'sleep':
+      spawnParticles(layer, '💤', 4, '');
+      break;
+    case 'heal':
+      spawnParticles(layer, '✨', 6, 'fx-sparkle');
+      break;
+    case 'rename':
+      spawnParticles(layer, '📝', 3, '');
+      break;
+    case 'transform':
+      spawnParticles(layer, '🌀', 5, 'fx-sparkle');
+      break;
+    case 'death':
+      spawnParticles(layer, '💀', 3, 'fx-death');
+      break;
+    case 'revive':
+      spawnParticles(layer, '🔥', 5, 'fx-revive');
+      break;
+  }
+}
+
+// ── Stat bar color ─────────────────────────────────────────────────────────
+
+function statColor(val) {
+  if (val > 70) return '#2d6a4f';
+  if (val > 40) return '#e9c46a';
+  if (val > 20) return '#f4a261';
+  return '#e94560';
+}
+
+// ── Poll & Render ──────────────────────────────────────────────────────────
+
+let lastAnimStarted = null;
+let lastSpecies = null;
+
+async function poll() {
+  try {
+    const res = await fetch('/api/status');
+    if (!res.ok) return;
+    const pet = await res.json();
+
+    // Name & species
+    document.getElementById('pet-name').textContent = pet.name;
+    document.getElementById('species-badge').textContent = pet.species.toUpperCase();
+
+    // Sprite
+    if (pet.species !== lastSpecies || !pet.is_alive) {
+      drawSprite(document.getElementById('pet-canvas'), pet.species, pet.is_alive);
+      lastSpecies = pet.species;
+    }
+
+    // Dead overlay
+    let overlay = document.querySelector('.dead-overlay');
+    if (!pet.is_alive) {
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'dead-overlay';
+        overlay.innerHTML = '<span>💀</span><span>R.I.P. — use revive_pet</span>';
+        document.getElementById('app').appendChild(overlay);
+      }
+      // Redraw dead sprite
+      drawSprite(document.getElementById('pet-canvas'), pet.species, false);
+    } else if (overlay) {
+      overlay.remove();
+      drawSprite(document.getElementById('pet-canvas'), pet.species, true);
+    }
+
+    // Stats
+    const stats = ['hunger', 'happiness', 'energy', 'health'];
+    for (const s of stats) {
+      const val = pet[s] ?? 0;
+      document.getElementById(s + '-val').textContent = Math.round(val);
+      const bar = document.getElementById(s + '-bar');
+      bar.style.width = Math.round(val) + '%';
+      bar.style.backgroundColor = statColor(val);
+    }
+
+    // Mood
+    const avg = (pet.hunger + pet.happiness + pet.energy + pet.health) / 4;
+    let mood = 'happy';
+    if (avg <= 20) mood = 'critical';
+    else if (avg <= 40) mood = 'sad';
+    else if (avg <= 70) mood = 'neutral';
+
+    const badge = document.getElementById('mood-badge');
+    badge.textContent = mood.toUpperCase();
+    badge.className = 'mood-badge ' + mood;
+
+    const area = document.getElementById('sprite-area');
+    area.className = 'sprite-area mood-' + mood;
+
+    // Age
+    const ms = Date.now() - new Date(pet.born_at).getTime();
+    const mins = Math.floor(ms / 60000);
+    let ageStr;
+    if (mins < 60) ageStr = mins + 'm';
+    else {
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) ageStr = hrs + 'h ' + (mins % 60) + 'm';
+      else ageStr = Math.floor(hrs / 24) + 'd ' + (hrs % 24) + 'h';
+    }
+    document.getElementById('age-label').textContent = 'Age: ' + ageStr;
+
+    // Animation effects
+    const anim = pet.current_animation;
+    if (anim && anim.started_at && anim.started_at !== lastAnimStarted) {
+      lastAnimStarted = anim.started_at;
+      playAnimationEffect(anim.type, anim.detail);
+    }
+
+    // Action log
+    const logEl = document.getElementById('log-entries');
+    const logs = pet.action_log || [];
+    if (logs.length === 0) {
+      logEl.textContent = 'No actions yet.';
+    } else {
+      logEl.innerHTML = logs.slice(-5).reverse().map(e => {
+        const t = new Date(e.timestamp);
+        const time = t.getHours().toString().padStart(2,'0') + ':' + t.getMinutes().toString().padStart(2,'0');
+        return `<div class="log-entry"><span class="action">${e.action}</span> ${e.detail} <span style="float:right">${time}</span></div>`;
+      }).join('');
+    }
+  } catch (e) {
+    // silently retry
+  }
+}
+
+// Initial draw + poll loop
+drawSprite(document.getElementById('pet-canvas'), 'cat', true);
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>

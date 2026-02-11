@@ -1,0 +1,23 @@
+{
+  "name": "Tama",
+  "species": "dragon",
+  "hunger": 70,
+  "happiness": 70,
+  "energy": 70,
+  "health": 70,
+  "is_alive": true,
+  "born_at": "2026-02-11T20:47:41.004Z",
+  "last_updated": "2026-02-11T20:57:59.166Z",
+  "action_log": [
+    {
+      "action": "change_species",
+      "detail": "dragon",
+      "timestamp": "2026-02-11T20:57:59.165Z"
+    }
+  ],
+  "current_animation": {
+    "type": "transform",
+    "detail": "dragon",
+    "started_at": "2026-02-11T20:57:59.165Z"
+  }
+}
